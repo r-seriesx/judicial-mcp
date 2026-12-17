@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.8.6](https://github.com/r-seriesx/judicial-mcp/compare/v1.8.5...v1.8.6) (2026-12-17)
+
+
+### Bug Fixes
+
+* **statutes:** use Firecrawl v2 scrape endpoint ([#49](https://github.com/r-seriesx/judicial-mcp/issues/49)) ([b678481](https://github.com/r-seriesx/judicial-mcp/commit/b6784817f8e5ef34bcdb84c083c07cbc5283004c))
+
 ## [1.8.5](https://github.com/jurislm/judicial-mcp/compare/v1.8.4...v1.8.5) (2026-11-13)
 
 
