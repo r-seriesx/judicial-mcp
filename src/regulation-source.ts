@@ -167,7 +167,7 @@ function firecrawlEndpoint(sourceUrl: URL): { endpoint: URL; apiKey?: string } {
   if (apiKey && endpoint.protocol === 'http:' && !loopbackHosts.has(endpoint.hostname.toLocaleLowerCase())) {
     throw new RegulationSourceError('firecrawl_invalid_configuration', sourceUrl.href)
   }
-  endpoint.pathname = `${endpoint.pathname.replace(/\/+$/, '')}/v1/scrape`
+  endpoint.pathname = `${endpoint.pathname.replace(/\/+$/, '')}/v2/scrape`
   return apiKey ? { endpoint, apiKey } : { endpoint }
 }
 
