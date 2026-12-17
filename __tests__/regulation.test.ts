@@ -180,7 +180,7 @@ describe('query_regulation', () => {
     )
     expect(mockedAxios.post).toHaveBeenNthCalledWith(
       2,
-      'http://127.0.0.1:3002/v1/scrape',
+      'http://127.0.0.1:3002/v2/scrape',
       expect.objectContaining({
         url: 'https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=B0000001',
         formats: ['rawHtml'],
@@ -224,7 +224,7 @@ describe('query_regulation', () => {
 
     expect(mockedAxios.post).toHaveBeenNthCalledWith(
       2,
-      'http://127.0.0.1:3002/v1/scrape',
+      'http://127.0.0.1:3002/v2/scrape',
       expect.objectContaining({ url: 'https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=B0000001' }),
       expect.objectContaining({ headers: expect.objectContaining({ Authorization: `Bearer ${testKey}` }) }),
     )
