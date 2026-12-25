@@ -31,6 +31,9 @@ export const createErrorResponse = (error: unknown, message: string): McpToolRes
               message: error.message,
               source_url: error.sourceUrl,
               retrieved_at: error.retrievedAt,
+              ...(error instanceof RegulationSourceError && error.lookupFailure
+                ? { lookup_failure: error.lookupFailure }
+                : {}),
             },
           }, null, 2),
         },
