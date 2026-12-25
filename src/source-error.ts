@@ -19,12 +19,19 @@ const REGULATION_ERROR_MESSAGES: Record<RegulationSourceErrorCode, string> = {
   regulation_article_not_found: '官方來源查無指定條文',
 }
 
+export interface JudicialUpstreamFailure {
+  method: 'GET' | 'POST'
+  http_status?: number
+  network_code?: string
+}
+
 export class JudicialSourceError extends Error {
+  readonly upstream?: JudicialUpstreamFailure
   readonly code: JudicialSourceErrorCode
   readonly sourceUrl: string
   readonly retrievedAt: string
 
-  constructor(code: JudicialSourceErrorCode, sourceUrl: string) {
+  constructor(code: JudicialSourceErrorCode, sourceUrl: string, upstream?: JudicialUpstreamFailure) {
     super(
       code === 'source_changed'
         ? '司法院裁判書來源格式無法辨識'
@@ -33,6 +40,7 @@ export class JudicialSourceError extends Error {
           : '司法院公開裁判書來源暫時無法使用',
     )
     this.name = 'JudicialSourceError'
+    this.upstream = upstream
     this.code = code
     this.sourceUrl = sourceUrl
     this.retrievedAt = new Date().toISOString()
