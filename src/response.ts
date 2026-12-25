@@ -28,6 +28,7 @@ export const createErrorResponse = (error: unknown, message: string): McpToolRes
           text: JSON.stringify({
             error: {
               code: error.code,
+              upstream: error instanceof JudicialSourceError ? error.upstream : undefined,
               message: error.message,
               source_url: error.sourceUrl,
               retrieved_at: error.retrievedAt,

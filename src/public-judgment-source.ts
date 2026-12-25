@@ -199,7 +199,10 @@ function requestOptions(cookie?: string) {
   }
 }
 
-function upstreamFailure(error: unknown, url: URL): never {
+const transientCodes = new Set(['ECONNRESET', 'ETIMEDOUT', 'ECONNABORTED', 'EAI_AGAIN'])
+const networkCodes = new Set([...transientCodes, 'ENOTFOUND', 'ECONNREFUSED', 'ENETUNREACH', 'EHOSTUNREACH'])
+
+function upstreamFailure(error: unknown, url: URL, method: 'GET' | 'POST'): JudicialSourceError {
   let status: number | undefined
   if (error !== null && typeof error === 'object' && 'response' in error) {
     const response = error.response
@@ -208,7 +211,34 @@ function upstreamFailure(error: unknown, url: URL): never {
     }
   }
   const code = status === 404 && url.pathname.endsWith('/data.aspx') ? 'source_not_found' : 'source_unavailable'
-  throw new JudicialSourceError(code, url.href)
+  const networkCode = error !== null && typeof error === 'object' && 'code' in error && typeof error.code === 'string'
+    ? error.code
+    : undefined
+  return new JudicialSourceError(code, url.href, {
+    method,
+    http_status: status,
+    network_code: networkCode && networkCodes.has(networkCode) ? networkCode : undefined,
+  })
+}
+
+async function readOfficialPage(url: URL, cookie?: string): Promise<AxiosResponse<string>> {
+  const options = requestOptions(cookie)
+  try {
+    return await axios.get<string>(url.href, options)
+  } catch (error: unknown) {
+    const failure = upstreamFailure(error, url, 'GET')
+    const status = failure.upstream?.http_status
+    const retryable = status === undefined
+      ? transientCodes.has(failure.upstream?.network_code ?? '')
+      : [502, 503, 504].includes(status)
+    if (!retryable) throw failure
+  }
+  await new Promise(resolve => setTimeout(resolve, 500))
+  try {
+    return await axios.get<string>(url.href, options)
+  } catch (error: unknown) {
+    throw upstreamFailure(error, url, 'GET')
+  }
 }
 
 function sourceText(value: unknown, url: URL): string {
@@ -387,12 +417,7 @@ function judgmentUrl(caseId: string): URL {
 export async function searchJudgments(args: Record<string, unknown>): Promise<unknown> {
   const criteria = parseCriteria(args)
   const retrievedAt = new Date().toISOString()
-  let formResponse: AxiosResponse<string>
-  try {
-    formResponse = await axios.get<string>(SEARCH_URL.href, requestOptions())
-  } catch (error: unknown) {
-    upstreamFailure(error, SEARCH_URL)
-  }
+  const formResponse = await readOfficialPage(SEARCH_URL)
   const formHtml = sourceText(formResponse.data, SEARCH_URL)
   const cookie = readCookieHeader(formResponse.headers['set-cookie'])
   const fields = formFields(formHtml, criteria)
@@ -407,7 +432,7 @@ export async function searchJudgments(args: Record<string, unknown>): Promise<un
       },
     })
   } catch (error: unknown) {
-    upstreamFailure(error, SEARCH_URL)
+    throw upstreamFailure(error, SEARCH_URL, 'POST')
   }
   const queryHtml = sourceText(queryResponse.data, SEARCH_URL)
   const $ = load(queryHtml)
@@ -420,12 +445,7 @@ export async function searchJudgments(args: Record<string, unknown>): Promise<un
   }
   const errorPageUrl = makeSearchErrorPageUrl(iframeSource)
   if (errorPageUrl) {
-    let errorPageResponse: AxiosResponse<string>
-    try {
-      errorPageResponse = await axios.get<string>(errorPageUrl.href, requestOptions())
-    } catch (error: unknown) {
-      upstreamFailure(error, errorPageUrl)
-    }
+    const errorPageResponse = await readOfficialPage(errorPageUrl)
     const errorPageHtml = sourceText(errorPageResponse.data, errorPageUrl)
     const capped = cappedSearchResult(errorPageHtml, errorPageUrl, retrievedAt, criteria)
     if (capped) return capped
@@ -435,12 +455,7 @@ export async function searchJudgments(args: Record<string, unknown>): Promise<un
     return emptySearchResult(errorPageUrl, retrievedAt)
   }
   const resultUrl = makeSearchResultUrl(iframeSource, criteria.page)
-  let resultResponse: AxiosResponse<string>
-  try {
-    resultResponse = await axios.get<string>(resultUrl.href, requestOptions(cookie))
-  } catch (error: unknown) {
-    upstreamFailure(error, resultUrl)
-  }
+  const resultResponse = await readOfficialPage(resultUrl, cookie)
   const resultsHtml = sourceText(resultResponse.data, resultUrl)
   const capped = cappedSearchResult(resultsHtml, resultUrl, retrievedAt, criteria)
   if (capped) return capped
@@ -475,12 +490,7 @@ export async function fetchJudgmentText(args: Record<string, unknown>): Promise<
   const caseId = optionalString(args, 'caseId', 180)
   if (!caseId || !validCaseId(caseId)) throw new Error('caseId 必須是司法院裁判書來源提供的裁判 ID')
   const url = judgmentUrl(caseId)
-  let response: AxiosResponse<string>
-  try {
-    response = await axios.get<string>(url.href, requestOptions())
-  } catch (error: unknown) {
-    upstreamFailure(error, url)
-  }
+  const response = await readOfficialPage(url)
   const html = sourceText(response.data, url)
   const $ = load(html)
   const noResults = NO_RESULTS.test(visibleBodyText(html))

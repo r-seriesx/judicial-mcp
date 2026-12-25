@@ -440,6 +440,40 @@ describe('judgment search and text tools', () => {
     expect(String(data.full_text)).toHaveLength(40000)
   })
 
+  test('recovers a transient form GET failure before submitting the search once', async () => {
+    mockedAxios.get.mockRejectedValueOnce({ code: 'ECONNRESET' })
+    mockedAxios.get.mockResolvedValueOnce({ data: searchForm, headers: {} })
+    mockedAxios.post.mockResolvedValueOnce({ data: '<iframe src="qryresultlst.aspx?ty=JUDBOOK"></iframe>', headers: {} })
+    mockedAxios.get.mockResolvedValueOnce({ data: readFileSync('__tests__/fixtures/judgment-no-results.html', 'utf8'), headers: {} })
+
+    expect(toolData(await dispatchTool('search_judgments', { keyword: '消費者' }))).toMatchObject({ count: 0 })
+    expect(mockedAxios.get).toHaveBeenCalledTimes(3)
+    expect(mockedAxios.post).toHaveBeenCalledTimes(1)
+  })
+
+  test('stops after two temporary failures and reports the last GET status', async () => {
+    mockedAxios.get.mockRejectedValueOnce({ code: 'ETIMEDOUT' })
+    mockedAxios.get.mockRejectedValueOnce({ response: { status: 503 } })
+    await expect(dispatchTool('search_judgments', { keyword: '消費者' })).rejects.toMatchObject({
+      code: 'source_unavailable',
+      upstream: { method: 'GET', http_status: 503 },
+    })
+    expect(mockedAxios.get).toHaveBeenCalledTimes(2)
+    expect(mockedAxios.post).not.toHaveBeenCalled()
+  })
+
+  test('reports a failed form POST without replaying the search or exposing the response', async () => {
+    mockedAxios.get.mockResolvedValueOnce({ data: searchForm, headers: {} })
+    mockedAxios.post.mockRejectedValueOnce({ code: 'ECONNRESET', message: 'private data' })
+    const failure = await dispatchTool('search_judgments', { keyword: '消費者' }).catch((error: unknown) => error)
+    const response = createErrorResponse(failure, 'failed')
+    expect(toolData(response)).toMatchObject({
+      error: { upstream: { method: 'POST', network_code: 'ECONNRESET' } },
+    })
+    expect(JSON.stringify(response)).not.toContain('private data')
+    expect(mockedAxios.post).toHaveBeenCalledTimes(1)
+  })
+
   test('reports denied upstream access as a source error, never an empty result set', async () => {
     mockedAxios.get.mockRejectedValueOnce({ response: { status: 403 } })
 
@@ -453,6 +487,7 @@ describe('judgment search and text tools', () => {
       name: 'JudicialSourceError',
       code: 'source_unavailable',
     })
+    expect(mockedAxios.get).toHaveBeenCalledTimes(1)
     const response = createErrorResponse(failure, 'should be replaced')
     const text = response.content[0]
     if (text?.type !== 'text') throw new Error('Expected text error response')
@@ -462,6 +497,7 @@ describe('judgment search and text tools', () => {
       error: {
         code: 'source_unavailable',
         message: '司法院公開裁判書來源暫時無法使用',
+        upstream: { method: 'GET', http_status: 403 },
         source_url: 'https://judgment.judicial.gov.tw/FJUD/Default_AD.aspx',
         retrieved_at: expect.any(String),
       },
