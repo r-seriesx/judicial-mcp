@@ -52,7 +52,11 @@ export class RegulationSourceError extends Error {
   readonly sourceUrl: string
   readonly retrievedAt: string
 
-  constructor(code: RegulationSourceErrorCode, sourceUrl: string) {
+  constructor(
+    code: RegulationSourceErrorCode,
+    sourceUrl: string,
+    readonly lookupFailure?: { attempts: number; cause: string },
+  ) {
     super(REGULATION_ERROR_MESSAGES[code])
     this.name = 'RegulationSourceError'
     this.code = code

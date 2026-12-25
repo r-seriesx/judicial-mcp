@@ -138,9 +138,32 @@ describe('query_regulation', () => {
     expect(textData(await dispatchTool('query_regulation', { lawName: '民法', articleNumber: '1' })).status).toBe('current')
   })
 
-  test('stops after two transient name lookup failures', async () => {
+  test('recovers when the term service is unavailable for two requests', async () => {
+    mockedAxios.post.mockRejectedValueOnce({ response: { status: 503 } })
+    mockedAxios.post.mockRejectedValueOnce({ code: 'ECONNRESET' })
+    queueLawResponse()
+    const result = await dispatchTool('query_regulation', { lawName: '民法', articleNumber: '1', refresh: true })
+    expect(textData(result).status).toBe('current')
+    expect(mockedAxios.post.mock.calls.slice(0, 3).map(call => call[0])).toEqual(
+      Array(3).fill('https://law.moj.gov.tw/controls/GetTermList.ashx?term=%E6%B0%91%E6%B3%95&type=ONEBAR'),
+    )
+  }, 10_000)
+
+  test('stops after three transient name lookup failures', async () => {
     mockedAxios.post.mockRejectedValue(Object.assign(new Error('timeout'), { code: 'ECONNABORTED' }))
     await expect(dispatchTool('query_regulation', { lawName: '民法', articleNumber: '1' })).rejects.toMatchObject({ code: 'source_unavailable' })
+    expect(mockedAxios.post).toHaveBeenCalledTimes(3)
+  }, 10_000)
+
+  test('stops on a rate limit after a transient failure and reports only safe diagnostics', async () => {
+    mockedAxios.post.mockRejectedValueOnce({ code: 'ECONNRESET' })
+    mockedAxios.post.mockRejectedValueOnce({ response: { status: 429, data: 'private response' } })
+    const failure = await dispatchTool('query_regulation', { lawName: '民法', articleNumber: '1' }).catch(error => error)
+    const result = createErrorResponse(failure, 'failed')
+    expect(result.content[0]).toMatchObject({ type: 'text' })
+    expect(JSON.stringify(result)).not.toContain('private response')
+    expect(JSON.stringify(result)).toContain('HTTP_429')
+    expect(failure.lookupFailure).toEqual({ attempts: 2, cause: 'HTTP_429' })
     expect(mockedAxios.post).toHaveBeenCalledTimes(2)
   })
 

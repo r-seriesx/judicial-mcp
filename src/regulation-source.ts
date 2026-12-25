@@ -492,20 +492,29 @@ async function fetchTermCandidates(name: string, url: URL): Promise<RegulationCa
       throw error
     }
   }
-  let response: AxiosResponse<string>
-  try {
-    response = await request()
-  } catch (error: unknown) {
-    if (!isTransientLookupFailure(error)) sourceFailure(error, url, false)
-    await delay(500)
+  const retryDelays = [500, 2_000]
+  for (let attempt = 0; ; attempt++) {
+    let response: AxiosResponse<string>
     try {
       response = await request()
-    } catch (retryError: unknown) {
-      sourceFailure(retryError, url, false)
+    } catch (error: unknown) {
+      const wait = retryDelays[attempt]
+      if (wait === undefined || !isTransientLookupFailure(error)) {
+        const status = isRecord(error) && isRecord(error.response) ? error.response.status : undefined
+        const code = isRecord(error) ? error.code : undefined
+        const cause = typeof status === 'number' && Number.isInteger(status) && status >= 100 && status <= 599
+          ? `HTTP_${status}`
+          : error instanceof DOMException && error.name === 'TimeoutError'
+            ? 'TimeoutError'
+            : typeof code === 'string' && /^(?:E[A-Z_]{2,30}|ERR_[A-Z_]{2,30})$/.test(code) ? code : 'unknown'
+        throw new RegulationSourceError('source_unavailable', url.href, { attempts: attempt + 1, cause })
+      }
+      await delay(wait)
+      continue
     }
+    if (response.status < 200 || response.status >= 300) throw new RegulationSourceError('source_changed', url.href)
+    return parseTermCandidates(responseText(response, url), url)
   }
-  if (response.status < 200 || response.status >= 300) throw new RegulationSourceError('source_changed', url.href)
-  return parseTermCandidates(responseText(response, url), url)
 }
 
 async function lookupRegulation(lawName: string): Promise<{ resolution: CandidateResolution; lookupURL: URL }> {
