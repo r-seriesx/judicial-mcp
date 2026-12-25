@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.8.7](https://github.com/r-seriesx/judicial-mcp/compare/v1.8.6...v1.8.7) (2026-12-25)
+
+
+### Bug Fixes
+
+* retry transient judicial page reads and preserve upstream diagnostics ([#51](https://github.com/r-seriesx/judicial-mcp/issues/51)) ([b9c8f69](https://github.com/r-seriesx/judicial-mcp/commit/b9c8f69f4cd47a3305ae234654eda762c7057bf4))
+* **statutes:** recover from repeated transient term lookup failures ([#52](https://github.com/r-seriesx/judicial-mcp/issues/52)) ([b370ad2](https://github.com/r-seriesx/judicial-mcp/commit/b370ad219078f1e8e73f9d6f8223ed70c13b9f14))
+
 ## [1.8.6](https://github.com/r-seriesx/judicial-mcp/compare/v1.8.5...v1.8.6) (2026-12-17)
 
 
