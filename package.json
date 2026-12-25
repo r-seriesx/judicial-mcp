@@ -1,6 +1,6 @@
 {
   "name": "@jurislm/judicial-mcp",
-  "version": "1.8.6",
+  "version": "1.8.7",
   "description": "MCP server for accessing Taiwan Judicial Yuan open data and judgments.",
   "keywords": [
     "mcp",
